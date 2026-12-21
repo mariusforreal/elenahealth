@@ -3,6 +3,10 @@
 Hospital operations and clinical workflow platform (microservices), deployed with Docker Compose on a
 local CentOS Stream 9 server and published at **https://elenahealth.romiandsons.com** through a Cloudflare Tunnel.
 
+![ElenaHealth dashboard showing bed occupancy, registered patients, equipment availability and low-stock supplies](docs/screenshots/dashboard.png)
+
+*The admin dashboard, with the demo data loaded. All names and records are fictional.*
+
 > **Build status:** all services, the web dashboard, demo data and tests are in place. Run
 > `bash scripts/seed.sh` for demo data and `docker compose --profile tools run --rm tools python /scripts/integration_test.py`
 > to check the whole stack (it creates `IT-` test records; remove them with `bash scripts/clean-test-data.sh`).
