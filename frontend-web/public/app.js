@@ -20,11 +20,16 @@
     showLogin(message);
   };
 
+  E.showLogin = showLogin;
+
   function showLogin(message) {
+    window.scrollTo(0, 0);
     root.innerHTML = '<main class="narrow"><div class="logo">ElenaHealth</div><form id="login">' +
       E.field('Email', 'email', { type: 'email', required: true, autocomplete: 'username' }) +
       E.field('Password', 'password', { type: 'password', required: true, autocomplete: 'current-password' }) +
-      '<button type="submit" id="signin">Sign in</button><p class="error" role="alert">' + E.esc(message || '') + '</p></form></main>';
+      '<button type="submit" id="signin">Sign in</button><p class="error" role="alert">' + E.esc(message || '') + '</p></form>' +
+      '<p class="backlink"><a href="#" id="tohome">&larr; Back to the home page</a></p></main>';
+    document.getElementById('tohome').addEventListener('click', function (e) { e.preventDefault(); E.showLanding(); });
     var form = document.getElementById('login');
     form.elements.email.focus();
     form.addEventListener('submit', function (e) {
@@ -93,5 +98,5 @@
     }, 8 * 60 * 1000);
   }
 
-  E.refreshSession().then(function (d) { start(d.user); }, function () { showLogin(); });
+  E.refreshSession().then(function (d) { start(d.user); }, function () { E.showLanding(); });
 })();
