@@ -4,6 +4,9 @@ import * as jwt from 'jsonwebtoken';
 import { Pool } from 'pg';
 import { Config } from './config';
 import { extractToken, hashToken, newRefreshToken, parseCookies, refreshCookie } from './tokens';
+import { parseChanges, parseNewUser, Role } from './users';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface UserRow {
   id: string;
@@ -104,13 +107,17 @@ export function createApp(pool: Pool, cfg: Config): express.Express {
         return;
       }
       const result = await pool.query(
-        'SELECT id, email, name, role, patient_id, password_hash FROM users WHERE email = $1',
+        'SELECT id, email, name, role, patient_id, password_hash, active FROM users WHERE email = $1',
         [email.trim().toLowerCase()],
       );
-      const row = result.rows[0] as (UserRow & { password_hash: string }) | undefined;
+      const row = result.rows[0] as (UserRow & { password_hash: string; active: boolean }) | undefined;
       const ok = await bcrypt.compare(password, row ? row.password_hash : dummyHash);
       if (!row || !ok) {
         res.status(401).json({ detail: 'Invalid credentials' });
+        return;
+      }
+      if (!row.active) {
+        res.status(403).json({ detail: 'This account has been deactivated' });
         return;
       }
       await issueSession(res, row);
@@ -137,7 +144,7 @@ export function createApp(pool: Pool, cfg: Config): express.Express {
         return;
       }
       const user = await pool.query(
-        'SELECT id, email, name, role, patient_id FROM users WHERE id = $1',
+        'SELECT id, email, name, role, patient_id FROM users WHERE id = $1 AND active',
         [revoked.rows[0].user_id],
       );
       if (user.rowCount === 0) {
@@ -177,6 +184,105 @@ export function createApp(pool: Pool, cfg: Config): express.Express {
         return;
       }
       res.json(publicUser(result.rows[0] as UserRow));
+    }),
+  );
+
+  // ---- Admin user management. The gateway has already verified the token and set X-User-Role.
+  const adminOnly = (req: Request, res: Response): boolean => {
+    if (req.header('x-user-role') !== 'admin') {
+      res.status(403).json({ detail: 'Forbidden' });
+      return false;
+    }
+    return true;
+  };
+  const USER_COLUMNS = 'id, email, name, role, patient_id, active, created_at';
+  const adminUser = (u: UserRow & { active: boolean; created_at: string }) => ({
+    ...publicUser(u),
+    active: u.active,
+    createdAt: u.created_at,
+  });
+
+  app.get(
+    '/api/auth/users',
+    wrap(async (req, res) => {
+      if (!adminOnly(req, res)) {
+        return;
+      }
+      const result = await pool.query(`SELECT ${USER_COLUMNS} FROM users ORDER BY name, email`);
+      res.json(result.rows.map(adminUser));
+    }),
+  );
+
+  app.post(
+    '/api/auth/users',
+    wrap(async (req, res) => {
+      if (!adminOnly(req, res)) {
+        return;
+      }
+      const parsed = parseNewUser(req.body);
+      if (!parsed.ok) {
+        res.status(400).json({ detail: parsed.error });
+        return;
+      }
+      const u = parsed.value;
+      const hash = await bcrypt.hash(u.password, 10);
+      try {
+        const result = await pool.query(
+          `INSERT INTO users (email, name, role, patient_id, password_hash) VALUES ($1, $2, $3, $4, $5)
+           RETURNING ${USER_COLUMNS}`,
+          [u.email, u.name, u.role, u.patientId, hash],
+        );
+        res.status(201).json(adminUser(result.rows[0]));
+      } catch (err) {
+        if ((err as { code?: string }).code === '23505') {
+          res.status(409).json({ detail: 'A user with that email already exists' });
+          return;
+        }
+        throw err;
+      }
+    }),
+  );
+
+  app.patch(
+    '/api/auth/users/:id',
+    wrap(async (req, res) => {
+      if (!adminOnly(req, res)) {
+        return;
+      }
+      const id = req.params.id;
+      if (!UUID.test(id)) {
+        res.status(404).json({ detail: 'User not found' });
+        return;
+      }
+      const existing = await pool.query('SELECT role FROM users WHERE id = $1', [id]);
+      if (existing.rowCount === 0) {
+        res.status(404).json({ detail: 'User not found' });
+        return;
+      }
+      const parsed = parseChanges(req.body, existing.rows[0].role as Role);
+      if (!parsed.ok) {
+        res.status(400).json({ detail: parsed.error });
+        return;
+      }
+      const c = parsed.value;
+      // An admin cannot lock themselves out by deactivating or demoting their own account.
+      if (id === req.header('x-user-id') && (c.active === false || (c.role !== undefined && c.role !== 'admin'))) {
+        res.status(409).json({ detail: 'You cannot deactivate or demote your own account' });
+        return;
+      }
+      const hash = c.password ? await bcrypt.hash(c.password, 10) : null;
+      const result = await pool.query(
+        `UPDATE users SET name = COALESCE($1, name), role = COALESCE($2, role),
+           patient_id = CASE WHEN $3::boolean THEN $4 ELSE patient_id END,
+           active = COALESCE($5, active), password_hash = COALESCE($6, password_hash)
+         WHERE id = $7 RETURNING ${USER_COLUMNS}`,
+        [c.name ?? null, c.role ?? null, c.patientId !== undefined, c.patientId ?? null, c.active ?? null, hash, id],
+      );
+      // Deactivation and password resets end every existing session.
+      if (c.active === false || c.password) {
+        await pool.query('UPDATE refresh_tokens SET revoked = true WHERE user_id = $1', [id]);
+      }
+      res.json(adminUser(result.rows[0]));
     }),
   );
 

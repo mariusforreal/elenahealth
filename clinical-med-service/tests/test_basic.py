@@ -21,6 +21,13 @@ def test_only_doctors_prescribe(monkeypatch):
         assert r.status_code == 403
 
 
+def test_only_doctors_discontinue(monkeypatch):
+    with client(monkeypatch) as c:
+        for role in ("nurse", "admin", "patient", ""):
+            r = c.post("/api/med/medications/1/discontinue", headers={"X-User-Role": role})
+            assert r.status_code == 403
+
+
 def test_patient_cannot_read_another_record(monkeypatch):
     with client(monkeypatch) as c:
         r = c.get(

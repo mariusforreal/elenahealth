@@ -2,6 +2,7 @@ import asyncio
 import contextlib
 from typing import Optional
 
+import psycopg
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
@@ -25,6 +26,11 @@ clients: set[WebSocket] = set()
 class BedIn(BaseModel):
     ward: str = Field(min_length=1, max_length=60)
     label: str = Field(min_length=1, max_length=30)
+
+
+class BedPatch(BaseModel):
+    ward: Optional[str] = Field(default=None, min_length=1, max_length=60)
+    label: Optional[str] = Field(default=None, min_length=1, max_length=30)
 
 
 class AssignIn(BaseModel):
@@ -103,6 +109,43 @@ async def release_bed(bed_id: int, request: Request) -> dict:
     if row is None:
         raise HTTPException(status_code=404, detail="Bed not found")
     await broadcast({"type": "bed.released", "bed": row})
+    return row
+
+
+@app.patch("/api/flow/beds/{bed_id}")
+async def update_bed(bed_id: int, body: BedPatch, request: Request) -> dict:
+    if require_staff(request) != "admin":
+        raise HTTPException(status_code=403, detail="Forbidden")
+    if body.ward is None and body.label is None:
+        raise HTTPException(status_code=400, detail="Nothing to update")
+    try:
+        with db.connect() as conn:
+            row = conn.execute(
+                "UPDATE beds SET ward = COALESCE(%s, ward), label = COALESCE(%s, label) WHERE id = %s RETURNING *",
+                (body.ward, body.label, bed_id),
+            ).fetchone()
+    except psycopg.errors.UniqueViolation:
+        raise HTTPException(status_code=409, detail="A bed with that label already exists")
+    if row is None:
+        raise HTTPException(status_code=404, detail="Bed not found")
+    await broadcast({"type": "bed.updated", "bed": row})
+    return row
+
+
+@app.delete("/api/flow/beds/{bed_id}")
+async def delete_bed(bed_id: int, request: Request) -> dict:
+    if require_staff(request) != "admin":
+        raise HTTPException(status_code=403, detail="Forbidden")
+    with db.connect() as conn:
+        row = conn.execute(
+            "DELETE FROM beds WHERE id = %s AND status = 'free' RETURNING *", (bed_id,)
+        ).fetchone()
+        if row is None:
+            exists = conn.execute("SELECT 1 FROM beds WHERE id = %s", (bed_id,)).fetchone()
+            if exists:
+                raise HTTPException(status_code=409, detail="Release the bed before deleting it")
+            raise HTTPException(status_code=404, detail="Bed not found")
+    await broadcast({"type": "bed.deleted", "bed": row})
     return row
 
 

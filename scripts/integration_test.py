@@ -10,6 +10,9 @@ import json
 import sys
 import uuid
 
+import integration_test_features as features
+import integration_test_inventory as inventory
+import integration_test_users as users
 from elena_client import ROLES, Client, demo_password, ws_open, ws_read_text
 
 client = Client()
@@ -17,6 +20,7 @@ results = []
 
 
 def check(name, ok, detail=""):
+    ok = bool(ok)
     results.append(ok)
     print("  %s  %s%s" % ("PASS" if ok else "FAIL", name, "" if ok else "   <- " + str(detail)))
 
@@ -35,6 +39,16 @@ def cookie_from(resp):
         if header.startswith("refresh="):
             return header.split(";", 1)[0]
     return None
+
+
+def new_features(run_id, tok, password):
+    features.bind(check, expect, section)
+    features.beds(run_id, tok)
+    features.patients(run_id, tok)
+    inventory.equipment(run_id, tok)
+    inventory.supplies(run_id, tok)
+    users.medications(run_id, tok)
+    users.users(run_id, tok, password)
 
 
 def main():
@@ -172,6 +186,8 @@ def main():
            client.request("GET", "/api/fhir/Patient/IT-0001", token=tok["patient"]), 403)
     expect("staff get 404 for an unknown patient",
            client.request("GET", "/api/fhir/Patient/NOPE-0", token=tok["nurse"]), 404)
+
+    new_features(run_id, tok, password)
 
     section("Live updates (WebSocket)")
     sock, status_line, leftover = ws_open(client, "/ws", tok["nurse"])

@@ -68,7 +68,7 @@ func newRouter(pool *pgxpool.Pool) http.Handler {
 				writeJSON(w, http.StatusInternalServerError, map[string]string{"detail": "Internal error"})
 				return
 			}
-			out = append(out, map[string]any{"id": id, "name": name, "quantity": qty, "low": lowStock(qty, level)})
+			out = append(out, map[string]any{"id": id, "name": name, "quantity": qty, "reorder_level": level, "low": lowStock(qty, level)})
 		}
 		writeJSON(w, http.StatusOK, out)
 	}))
@@ -94,6 +94,9 @@ func newRouter(pool *pgxpool.Pool) http.Handler {
 		}
 		writeJSON(w, http.StatusCreated, map[string]string{"id": strconv.Itoa(id)})
 	}))
+
+	registerAssetRoutes(mux, pool)
+	registerSupplyRoutes(mux, pool)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"detail": "Not found"})

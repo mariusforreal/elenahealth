@@ -3,9 +3,9 @@
 Hospital operations and clinical workflow platform (microservices), deployed with Docker Compose on a
 local CentOS Stream 9 server and published at **https://elenahealth.romiandsons.com** through a Cloudflare Tunnel.
 
-> **Build status:** Phase 1 (infrastructure) is complete. Phases 2 to 4 (services, frontend, seed data) are
-> still to be written. Until they exist, `docker compose build` and the CI pipeline will fail because the
-> service folders referenced by `docker-compose.yml` are missing.
+> **Build status:** all services, the web dashboard, demo data and tests are in place. Run
+> `bash scripts/seed.sh` for demo data and `docker compose --profile tools run --rm tools python /scripts/integration_test.py`
+> to check the whole stack (it creates `IT-` test records; remove them with `bash scripts/clean-test-data.sh`).
 
 ## Architecture
 
@@ -17,7 +17,7 @@ Internet -> Cloudflare -> cloudflared (outbound tunnel) -> gateway-service:80 (N
                                                               |-- /api/assets, /api/supplies -> asset-supply-service (Go)
                                                               |-- /api/discharge  -> discharge-portal-service (NestJS)
                                                               |-- /api/fhir       -> fhir-adapter-service (Python)
-                                                              `-- /               -> frontend-web (React)
+                                                              `-- /               -> frontend-web (plain JavaScript, no build step)
 Backbone: PostgreSQL (one database + role per service), RabbitMQ (events), Redis (sessions, pub/sub)
 ```
 

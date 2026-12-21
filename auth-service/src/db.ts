@@ -32,6 +32,7 @@ export async function migrate(pool: Pool): Promise<void> {
       expires_at timestamptz NOT NULL,
       revoked boolean NOT NULL DEFAULT false
     );
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS active boolean NOT NULL DEFAULT true;
   `);
 }
 

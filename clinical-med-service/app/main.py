@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS medications (
     prescribed_by text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE medications ADD COLUMN IF NOT EXISTS discontinued_at timestamptz;
+ALTER TABLE medications ADD COLUMN IF NOT EXISTS discontinued_by text;
 CREATE INDEX IF NOT EXISTS medications_patient_idx ON medications (patient_id);
 """
 CLINICAL = {"admin", "doctor", "nurse"}
@@ -56,6 +58,26 @@ def prescribe(body: MedicationIn, request: Request) -> dict:
             "INSERT INTO medications (patient_id, drug, dose, prescribed_by) VALUES (%s, %s, %s, %s) RETURNING *",
             (body.patient_id, body.drug, body.dose, user_id),
         ).fetchone()
+
+
+@app.post("/api/med/medications/{med_id}/discontinue")
+def discontinue(med_id: int, request: Request) -> dict:
+    """Stop a medication. The row is kept (with who/when) so the clinical history stays complete."""
+    role, user_id, _ = caller(request)
+    if role != "doctor":
+        raise HTTPException(status_code=403, detail="Only doctors can discontinue a medication")
+    with db.connect() as conn:
+        row = conn.execute(
+            "UPDATE medications SET discontinued_at = now(), discontinued_by = %s "
+            "WHERE id = %s AND discontinued_at IS NULL RETURNING *",
+            (user_id, med_id),
+        ).fetchone()
+        if row is None:
+            exists = conn.execute("SELECT 1 FROM medications WHERE id = %s", (med_id,)).fetchone()
+            if exists:
+                raise HTTPException(status_code=409, detail="Medication is already discontinued")
+            raise HTTPException(status_code=404, detail="Medication not found")
+    return row
 
 
 @app.get("/api/med/patients/{patient_id}/medications")
