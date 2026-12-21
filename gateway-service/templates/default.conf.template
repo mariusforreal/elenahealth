@@ -1,0 +1,160 @@
+# ElenaHealth gateway: the single ingress behind cloudflared (port 80, host ${APP_DOMAIN}).
+# Rendered by the nginx image entrypoint; only ${APP_DOMAIN} is substituted.
+
+resolver 127.0.0.11 valid=10s ipv6=off;   # Docker DNS; upstreams are resolved lazily
+server_tokens off;
+client_max_body_size 2m;
+
+# ---- Real client IP: Cloudflare header first, then first X-Forwarded-For hop, then the peer.
+# The gateway has no published port, so only cloudflared can reach it and these are trustworthy.
+map $http_x_forwarded_for $xff_first {
+    default $remote_addr;
+    "~^\s*(?<first>[^,\s]+)" $first;
+}
+map $http_cf_connecting_ip $audit_ip {
+    default $http_cf_connecting_ip;
+    ""      $xff_first;
+}
+
+# ---- Audit logging (JSON, one line per request). Path is $uri: query strings (WS tokens) are never logged.
+map $uri $phi_access {
+    default 0;
+    "~^/api/(flow|med|discharge|fhir)/" 1;
+}
+map $request_method $access_type {
+    default write;
+    GET     read;
+    HEAD    read;
+    OPTIONS read;
+}
+log_format audit escape=json
+    '{"ts":"$time_iso8601","request_id":"$request_id","client_ip":"$audit_ip",'
+    '"user_id":"$auth_user","role":"$auth_role","method":"$request_method",'
+    '"path":"$uri","status":$status,"access":"$access_type","phi":$phi_access,'
+    '"bytes":$body_bytes_sent,"rt":$request_time,"ua":"$http_user_agent"}';
+access_log /dev/stdout audit;
+
+# ---- Rate limiting (per real client IP)
+limit_req_zone $audit_ip zone=api:10m rate=20r/s;
+limit_req_zone $audit_ip zone=login:10m rate=10r/m;
+limit_req_status 429;
+
+# ---- CORS locked to the production origin
+map $http_origin $cors_origin {
+    default "";
+    "https://${APP_DOMAIN}" $http_origin;
+}
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ""      close;
+}
+
+# Anything that is not addressed to ${APP_DOMAIN} is dropped (except the container health probe).
+server {
+    listen 80 default_server;
+    server_name _;
+    location = /health {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok";
+    }
+    location / { return 444; }
+}
+
+server {
+    listen 80;
+    server_name ${APP_DOMAIN};
+
+    # ---- Internal token validation endpoint used by auth_request
+    location = /_auth {
+        internal;
+        set $auth_upstream http://auth-service:3000;
+        proxy_pass $auth_upstream/auth/verify;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Host $host;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Original-Method $request_method;
+    }
+
+    # ---- Auth: public entry points (rate limited hard)
+    location ~ ^/api/auth/(login|refresh|logout)$ {
+        limit_req zone=login burst=10 nodelay;
+        include /etc/nginx/snippets/cors.conf;
+        include /etc/nginx/snippets/proxy-common.conf;
+        proxy_set_header Connection "";
+        set $up http://auth-service:3000;
+        proxy_pass $up;
+    }
+    # ---- Auth: everything else needs a valid token (me, users, ...)
+    location /api/auth/ {
+        include /etc/nginx/snippets/protected.conf;
+        set $up http://auth-service:3000;
+        proxy_pass $up;
+    }
+
+    location /api/flow/ {
+        include /etc/nginx/snippets/protected.conf;
+        set $up http://patient-flow-service:8000;
+        proxy_pass $up;
+    }
+    location /api/med/ {
+        include /etc/nginx/snippets/protected.conf;
+        set $up http://clinical-med-service:8000;
+        proxy_pass $up;
+    }
+    location /api/assets/ {
+        include /etc/nginx/snippets/protected.conf;
+        set $up http://asset-supply-service:8080;
+        proxy_pass $up;
+    }
+    location /api/supplies/ {
+        include /etc/nginx/snippets/protected.conf;
+        set $up http://asset-supply-service:8080;
+        proxy_pass $up;
+    }
+    location /api/discharge/ {
+        include /etc/nginx/snippets/protected.conf;
+        set $up http://discharge-portal-service:3000;
+        proxy_pass $up;
+    }
+    location /api/fhir/ {
+        include /etc/nginx/snippets/protected.conf;
+        set $up http://fhir-adapter-service:8000;
+        proxy_pass $up;
+    }
+
+    # ---- WebSocket (live bed board / alerts). Browsers cannot set headers on a WebSocket,
+    # so auth-service also accepts ?token=<access JWT> from X-Original-URI.
+    location /ws {
+        auth_request /_auth;
+        auth_request_set $auth_user $upstream_http_x_user_id;
+        auth_request_set $auth_role $upstream_http_x_user_role;
+        auth_request_set $auth_patient $upstream_http_x_patient_id;
+        limit_req zone=api burst=10 nodelay;
+        include /etc/nginx/snippets/proxy-common.conf;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        set $up http://patient-flow-service:8000;
+        proxy_pass $up;
+    }
+
+    # ---- Unknown /api paths never fall through to the SPA
+    location /api/ {
+        default_type application/json;
+        return 404 '{"detail":"Not found"}';
+    }
+
+    # ---- Frontend (public static app)
+    location / {
+        include /etc/nginx/snippets/security.conf;
+        include /etc/nginx/snippets/proxy-common.conf;
+        proxy_set_header Connection "";
+        set $up http://frontend-web:80;
+        proxy_pass $up;
+    }
+}

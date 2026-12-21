@@ -1,0 +1,14 @@
+.env
+*.log
+node_modules/
+dist/
+build/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv/
+.vscode/
+.DS_Store
+backups/
+actions-runner/

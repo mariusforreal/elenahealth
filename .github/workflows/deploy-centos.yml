@@ -1,0 +1,80 @@
+name: Deploy ElenaHealth (CentOS)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-elenahealth
+  cancel-in-progress: false
+
+env:
+  REGISTRY: localhost:5000
+  DEPLOY_DIR: /home/romi/Documents/elenahealth
+
+jobs:
+  test:
+    name: Lint and test (${{ matrix.service }})
+    runs-on: [self-hosted, linux, arm64]
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - gateway-service
+          - auth-service
+          - patient-flow-service
+          - clinical-med-service
+          - asset-supply-service
+          - discharge-portal-service
+          - fhir-adapter-service
+          - frontend-web
+    steps:
+      - uses: actions/checkout@v4
+      # Each Dockerfile has a `test` stage that runs lint + unit tests, so the runner needs only Docker.
+      - name: Lint and unit tests
+        run: docker build --target test -t elenahealth-test-${{ matrix.service }} ./${{ matrix.service }}
+
+  build-and-deploy:
+    name: Build, push and deploy
+    needs: test
+    runs-on: [self-hosted, linux, arm64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and push images to the local registry
+        run: |
+          set -euo pipefail
+          for svc in gateway-service auth-service patient-flow-service clinical-med-service \
+                     asset-supply-service discharge-portal-service fhir-adapter-service frontend-web; do
+            image="${REGISTRY}/elenahealth-${svc}"
+            docker build --target runtime -t "${image}:${GITHUB_SHA}" -t "${image}:latest" "./${svc}"
+            docker push "${image}:${GITHUB_SHA}"
+            docker push "${image}:latest"
+          done
+
+      - name: Sync deployment files
+        run: |
+          set -euo pipefail
+          test -f "${DEPLOY_DIR}/.env" || { echo "Missing ${DEPLOY_DIR}/.env. Run scripts/setup-centos.sh first."; exit 1; }
+          if [ "$(realpath "${GITHUB_WORKSPACE}")" != "$(realpath "${DEPLOY_DIR}")" ]; then
+            mkdir -p "${DEPLOY_DIR}"
+            cp docker-compose.yml "${DEPLOY_DIR}/"
+            rm -rf "${DEPLOY_DIR}/infra" "${DEPLOY_DIR}/scripts"
+            cp -r infra scripts "${DEPLOY_DIR}/"
+          fi
+
+      - name: Deploy
+        working-directory: ${{ env.DEPLOY_DIR }}
+        run: |
+          set -euo pipefail
+          export TAG="${GITHUB_SHA}"
+          docker compose pull --ignore-buildable --quiet || true
+          docker compose up -d --remove-orphans --no-build
+          docker image prune -f >/dev/null
+
+      - name: Verify every service is healthy
+        working-directory: ${{ env.DEPLOY_DIR }}
+        run: |
+          set -a; . ./.env; set +a
+          bash scripts/verify-health.sh
