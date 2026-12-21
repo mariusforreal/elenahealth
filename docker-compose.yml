@@ -25,6 +25,8 @@ services:
     <<: *service
     image: cloudflare/cloudflared:latest
     command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    # Docker's embedded resolver times out on this host; resolve Cloudflare names directly.
+    dns: [1.1.1.1, 8.8.8.8]
     depends_on:
       gateway-service: { condition: service_healthy }
 
