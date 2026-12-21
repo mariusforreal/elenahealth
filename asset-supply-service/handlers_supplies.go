@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -44,6 +45,7 @@ func registerSupplyRoutes(mux *http.ServeMux, pool *pgxpool.Pool) {
 			detail(w, http.StatusInternalServerError, "Internal error")
 			return
 		}
+		audit(r, "supply.update", name, map[string]any{"quantity": qty, "reorder_level": level})
 		writeJSON(w, http.StatusOK, supplyJSON(id, name, qty, level))
 	}))
 
@@ -85,6 +87,7 @@ func registerSupplyRoutes(mux *http.ServeMux, pool *pgxpool.Pool) {
 			detail(w, http.StatusInternalServerError, "Internal error")
 			return
 		}
+		audit(r, "supply.use", name, map[string]any{"amount": in.Amount, "remaining": qty})
 		writeJSON(w, http.StatusOK, supplyJSON(id, name, qty, level))
 	}))
 
@@ -102,6 +105,7 @@ func registerSupplyRoutes(mux *http.ServeMux, pool *pgxpool.Pool) {
 			detail(w, http.StatusNotFound, "Supply not found")
 			return
 		}
+		audit(r, "supply.delete", strconv.Itoa(id), nil)
 		w.WriteHeader(http.StatusNoContent)
 	}))
 }

@@ -4,7 +4,7 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from . import db
+from . import audit, db
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS medications (
@@ -54,10 +54,12 @@ def prescribe(body: MedicationIn, request: Request) -> dict:
     if role != "doctor":
         raise HTTPException(status_code=403, detail="Only doctors can prescribe")
     with db.connect() as conn:
-        return conn.execute(
+        row = conn.execute(
             "INSERT INTO medications (patient_id, drug, dose, prescribed_by) VALUES (%s, %s, %s, %s) RETURNING *",
             (body.patient_id, body.drug, body.dose, user_id),
         ).fetchone()
+    audit.record(request, "med", "medication.prescribe", body.patient_id, drug=body.drug, dose=body.dose)
+    return row
 
 
 @app.post("/api/med/medications/{med_id}/discontinue")
@@ -77,6 +79,7 @@ def discontinue(med_id: int, request: Request) -> dict:
             if exists:
                 raise HTTPException(status_code=409, detail="Medication is already discontinued")
             raise HTTPException(status_code=404, detail="Medication not found")
+    audit.record(request, "med", "medication.discontinue", row["patient_id"], drug=row["drug"])
     return row
 
 
@@ -88,7 +91,11 @@ def patient_medications(patient_id: str, request: Request) -> list[dict]:
     if not allowed:
         raise HTTPException(status_code=403, detail="Forbidden")
     with db.connect() as conn:
-        return conn.execute(
+        rows = conn.execute(
             "SELECT * FROM medications WHERE patient_id = %s ORDER BY created_at DESC",
             (patient_id,),
         ).fetchall()
+    # Reading a patient record is audited, except patients viewing their own.
+    if role != "patient":
+        audit.record(request, "med", "record.view", patient_id, section="medications")
+    return rows

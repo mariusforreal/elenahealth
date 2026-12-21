@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -35,6 +36,7 @@ func registerAssetRoutes(mux *http.ServeMux, pool *pgxpool.Pool) {
 			detail(w, http.StatusInternalServerError, "Internal error")
 			return
 		}
+		audit(r, "asset.create", in.Name, map[string]any{"location": in.Location})
 		writeJSON(w, http.StatusCreated, map[string]any{"id": id, "name": in.Name, "location": in.Location, "status": in.Status})
 	}))
 
@@ -64,6 +66,7 @@ func registerAssetRoutes(mux *http.ServeMux, pool *pgxpool.Pool) {
 			detail(w, http.StatusInternalServerError, "Internal error")
 			return
 		}
+		audit(r, "asset.update", name, map[string]any{"status": state, "location": location})
 		writeJSON(w, http.StatusOK, map[string]any{"id": id, "name": name, "location": location, "status": state})
 	}))
 
@@ -81,6 +84,7 @@ func registerAssetRoutes(mux *http.ServeMux, pool *pgxpool.Pool) {
 			detail(w, http.StatusNotFound, "Asset not found")
 			return
 		}
+		audit(r, "asset.delete", strconv.Itoa(id), nil)
 		w.WriteHeader(http.StatusNoContent)
 	}))
 }

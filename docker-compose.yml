@@ -14,6 +14,8 @@ x-service: &service
 x-bus-env: &bus-env
   RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
   REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+  AUDIT_KEY: ${AUDIT_KEY}
+  AUDIT_URL: http://auth-service:3000/internal/audit
 
 x-backend-deps: &backend-deps
   postgres: { condition: service_healthy }

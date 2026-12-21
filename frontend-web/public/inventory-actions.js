@@ -54,6 +54,7 @@
     var b = e.target.closest('button');
     if (!b) { return; }
     var id;
+    if (b.getAttribute('data-pg')) { I.page(b.closest('[data-list]').getAttribute('data-list'), Number(b.getAttribute('data-pg'))); return; }
     if ((id = b.getAttribute('data-aedit'))) { I.assetDialog(I.find('asset', id)); }
     else if ((id = b.getAttribute('data-sedit'))) { I.supplyDialog(I.find('supply', id)); }
     else if ((id = b.getAttribute('data-use'))) { useDialog(I.find('supply', id)); }

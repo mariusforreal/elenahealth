@@ -6,7 +6,7 @@ import psycopg
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from . import db
+from . import audit, db
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS fhir_patients (
@@ -145,6 +145,7 @@ def create_patient(body: PatientIn, request: Request) -> dict:
                     "VALUES (%s, %s, %s, %s, %s, %s) RETURNING *",
                     ("P-%d" % nxt, body.family.strip(), body.given.strip(), body.birth_date, body.gender, body.phone),
                 ).fetchone()
+                audit.record(request, "fhir", "patient.create", row["id"])
                 return summary(row)
             except psycopg.errors.UniqueViolation:
                 continue
@@ -170,6 +171,7 @@ def update_patient(patient_id: str, body: PatientPatch, request: Request) -> dic
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Patient not found")
+    audit.record(request, "fhir", "patient.update", patient_id, fields=sorted(fields))
     return summary(row)
 
 
@@ -183,4 +185,6 @@ def get_patient(patient_id: str, request: Request) -> dict:
         row = conn.execute("SELECT * FROM fhir_patients WHERE id = %s", (patient_id,)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Patient not found")
+    if role != "patient":
+        audit.record(request, "fhir", "record.view", patient_id, section="profile")
     return to_fhir_patient(row)

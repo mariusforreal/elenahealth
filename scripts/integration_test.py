@@ -10,8 +10,10 @@ import json
 import sys
 import uuid
 
+import integration_test_audit as audit_checks
 import integration_test_features as features
 import integration_test_inventory as inventory
+import integration_test_password as passwords
 import integration_test_users as users
 from elena_client import ROLES, Client, demo_password, ws_open, ws_read_text
 
@@ -49,6 +51,8 @@ def new_features(run_id, tok, password):
     inventory.supplies(run_id, tok)
     users.medications(run_id, tok)
     users.users(run_id, tok, password)
+    passwords.forced_change(run_id, tok)
+    audit_checks.trail(run_id, tok)
 
 
 def main():

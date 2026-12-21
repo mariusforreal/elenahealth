@@ -19,7 +19,8 @@
     if (E.state.token) { headers.Authorization = 'Bearer ' + E.state.token; }
     return fetch(path, { method: options.method || 'GET', body: options.body, headers: headers, credentials: 'same-origin' })
       .then(function (r) {
-        if (r.status === 401 && !retried && path.indexOf('/api/auth/login') !== 0) {
+        // A 401 from login or change-password means wrong credentials, not an expired token: do not refresh.
+        if (r.status === 401 && !retried && path.indexOf('/api/auth/login') !== 0 && path.indexOf('/api/auth/password') !== 0) {
           return E.refreshSession().then(
             function () { return raw(path, options, true); },
             function () { E.signedOut('Your session expired. Please sign in again.'); throw new Error('Session expired'); }

@@ -22,6 +22,21 @@ type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD = 10;
 
+export function parsePasswordChange(body: unknown): Result<{ current: string; next: string }> {
+  const b = (body ?? {}) as Record<string, unknown>;
+  if (typeof b.current !== 'string' || !b.current || b.current.length > 200) {
+    return { ok: false, error: 'current password is required' };
+  }
+  const next = checkPassword(b.next);
+  if (!next) {
+    return { ok: false, error: `new password must be ${MIN_PASSWORD}-200 characters` };
+  }
+  if (next === b.current) {
+    return { ok: false, error: 'new password must be different from the current one' };
+  }
+  return { ok: true, value: { current: b.current, next } };
+}
+
 export function isRole(v: unknown): v is Role {
   return typeof v === 'string' && (ROLES as readonly string[]).includes(v);
 }

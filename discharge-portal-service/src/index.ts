@@ -1,5 +1,6 @@
 import express, { Request } from 'express';
 import { Pool } from 'pg';
+import { audit } from './audit';
 import { Caller, canRead, canWrite } from './rules';
 
 const port = Number(process.env.PORT ?? 3000);
@@ -60,6 +61,9 @@ app.get('/api/discharge/patients/:patientId', async (req, res) => {
     'SELECT * FROM discharges WHERE patient_id = $1 ORDER BY issued_at DESC',
     [req.params.patientId],
   );
+  if (caller(req).role !== 'patient') {
+    audit(req, 'record.view', req.params.patientId, { section: 'discharge' });
+  }
   res.json(result.rows);
 });
 
@@ -78,6 +82,7 @@ app.post('/api/discharge/', async (req, res) => {
      VALUES ($1, $2, $3, $4) RETURNING *`,
     [patientId, summary, typeof instructions === 'string' ? instructions : '', req.header('x-user-id') ?? ''],
   );
+  audit(req, 'discharge.issue', patientId);
   res.status(201).json(result.rows[0]);
 });
 

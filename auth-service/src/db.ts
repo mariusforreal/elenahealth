@@ -33,6 +33,19 @@ export async function migrate(pool: Pool): Promise<void> {
       revoked boolean NOT NULL DEFAULT false
     );
     ALTER TABLE users ADD COLUMN IF NOT EXISTS active boolean NOT NULL DEFAULT true;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT false;
+    CREATE TABLE IF NOT EXISTS audit_log (
+      id bigserial PRIMARY KEY,
+      ts timestamptz NOT NULL DEFAULT now(),
+      actor_id text NOT NULL DEFAULT '',
+      actor_role text NOT NULL DEFAULT '',
+      service text NOT NULL,
+      action text NOT NULL,
+      target text NOT NULL DEFAULT '',
+      detail jsonb NOT NULL DEFAULT '{}'::jsonb
+    );
+    CREATE INDEX IF NOT EXISTS audit_log_ts_idx ON audit_log (ts DESC);
+    CREATE INDEX IF NOT EXISTS audit_log_action_idx ON audit_log (action);
   `);
 }
 

@@ -40,11 +40,11 @@ test('refreshCookie is HttpOnly, Secure, SameSite=Strict and scoped to /api/auth
 
 test('loadConfig rejects a short JWT secret and a missing database url', () => {
   assert.throws(() => loadConfig({ JWT_SECRET: 'short', DATABASE_URL: 'postgres://x' }), /JWT_SECRET/);
-  assert.throws(() => loadConfig({ JWT_SECRET: 'x'.repeat(32) }), /DATABASE_URL/);
+  assert.throws(() => loadConfig({ JWT_SECRET: 'x'.repeat(32), AUDIT_KEY: 'k'.repeat(16) }), /DATABASE_URL/);
 });
 
 test('loadConfig applies defaults', () => {
-  const cfg = loadConfig({ JWT_SECRET: 'x'.repeat(32), DATABASE_URL: 'postgres://x' });
+  const cfg = loadConfig({ JWT_SECRET: 'x'.repeat(32), DATABASE_URL: 'postgres://x', AUDIT_KEY: 'k'.repeat(16) });
   assert.equal(cfg.port, 3000);
   assert.equal(cfg.accessTtl, 600);
   assert.equal(cfg.refreshTtlDays, 7);

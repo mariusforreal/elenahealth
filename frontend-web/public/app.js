@@ -4,7 +4,7 @@
   var E = window.Elena;
   var root = document.getElementById('app');
   var keepAlive = null;
-  var ORDER = ['dashboard', 'beds', 'patients', 'inventory', 'users', 'mine'];
+  var ORDER = ['dashboard', 'beds', 'patients', 'inventory', 'users', 'audit', 'mine'];
 
   function visibleViews() {
     return ORDER.filter(function (k) { var v = E.views[k]; return v && E.can(v.roles); });
@@ -50,7 +50,8 @@
       return '<button class="tab" data-view="' + k + '">' + E.esc(E.views[k].label) + '</button>';
     }).join('');
     root.innerHTML = '<header class="top"><div class="brand">ElenaHealth</div><nav id="nav">' + tabs + '</nav><div class="who">' +
-      E.esc(E.state.user.name) + ' ' + E.pill(E.state.user.role, '') + '<button id="logout" class="secondary">Sign out</button></div></header><main id="view"></main>';
+      E.esc(E.state.user.name) + ' ' + E.pill(E.state.user.role, '') + '<button id="chpw" class="secondary">Password</button><button id="logout" class="secondary">Sign out</button></div></header><main id="view"></main>';
+    document.getElementById('chpw').addEventListener('click', E.passwordDialog);
     document.getElementById('nav').addEventListener('click', function (e) {
       var b = e.target.closest('[data-view]');
       if (b) { E.navigate(b.getAttribute('data-view')); }
@@ -78,6 +79,10 @@
 
   function start(user) {
     E.state.user = user;
+    if (user.mustChangePassword) {
+      E.forcePasswordChange(start);
+      return;
+    }
     shell();
     E.navigate(visibleViews()[0]);
     if (E.isStaff()) { E.startLive(); }

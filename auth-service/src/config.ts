@@ -7,6 +7,7 @@ export interface Config {
   refreshTtlDays: number;
   seedDemo: boolean;
   demoPassword: string;
+  auditKey: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -18,7 +19,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (!databaseUrl) {
     throw new Error('DATABASE_URL is required');
   }
+  const auditKey = env.AUDIT_KEY ?? '';
+  if (auditKey.length < 16) {
+    throw new Error('AUDIT_KEY must be at least 16 characters');
+  }
   return {
+    auditKey,
     port: Number(env.PORT ?? 3000),
     databaseUrl,
     jwtSecret,

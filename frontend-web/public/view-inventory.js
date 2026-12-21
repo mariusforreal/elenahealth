@@ -3,28 +3,33 @@
   'use strict';
   var E = window.Elena;
   var STATUSES = ['available', 'in use', 'maintenance', 'retired'];
-  var assets = [], supplies = [];
+  var PAGE = 12;
+  var assets = [], supplies = [], pageA = 1, pageS = 1;
 
   function statusKind(s) { return s === 'available' ? 'ok' : s === 'retired' ? '' : 'warn'; }
 
   function assetsHtml() {
     if (!assets.length) { return E.empty('No equipment registered.'); }
     var admin = E.can(['admin']);
-    return '<table><tr><th>Name</th><th>Location</th><th>Status</th><th></th></tr>' + assets.map(function (a) {
+    var pg = E.pageSlice(assets, pageA, PAGE);
+    pageA = pg.page;
+    return '<div data-list="assets"><table><tr><th>Name</th><th>Location</th><th>Status</th><th></th></tr>' + pg.items.map(function (a) {
       return '<tr><td>' + E.esc(a.name) + '</td><td>' + E.esc(a.location) + '</td><td>' + E.pill(a.status, statusKind(a.status)) + '</td><td class="rowtools">' +
         '<button class="secondary small" data-aedit="' + a.id + '">' + (admin ? 'Edit' : 'Set status') + '</button>' +
         (admin ? '<button class="secondary small" data-adel="' + a.id + '">Delete</button>' : '') + '</td></tr>';
-    }).join('') + '</table>';
+    }).join('') + '</table>' + pg.html + '</div>';
   }
 
   function suppliesHtml() {
     if (!supplies.length) { return E.empty('No supplies registered.'); }
     var admin = E.can(['admin']);
-    return '<table><tr><th>Item</th><th>On hand</th><th>Reorder level</th><th></th><th></th></tr>' + supplies.map(function (s) {
+    var pg = E.pageSlice(supplies, pageS, PAGE);
+    pageS = pg.page;
+    return '<div data-list="supplies"><table><tr><th>Item</th><th>On hand</th><th>Reorder level</th><th></th><th></th></tr>' + pg.items.map(function (s) {
       return '<tr><td>' + E.esc(s.name) + '</td><td>' + E.esc(s.quantity) + '</td><td>' + E.esc(s.reorder_level) + '</td><td>' +
         (s.low ? E.pill('low stock', 'bad') : '') + '</td><td class="rowtools"><button class="secondary small" data-use="' + s.id + '"' + (s.quantity < 1 ? ' disabled' : '') + '>Use stock</button>' +
         (admin ? '<button class="secondary small" data-sedit="' + s.id + '">Edit</button><button class="secondary small" data-sdel="' + s.id + '">Delete</button>' : '') + '</td></tr>';
-    }).join('') + '</table>';
+    }).join('') + '</table>' + pg.html + '</div>';
   }
 
   function find(list, id) { return list.filter(function (x) { return String(x.id) === String(id); })[0]; }
@@ -48,7 +53,12 @@
     }), inv);
   }
 
-  E.inventory = { STATUSES: STATUSES, reload: load, find: function (kind, id) { return find(kind === 'asset' ? assets : supplies, id); } };
+  function page(which, delta) {
+    if (which === 'assets') { pageA += delta; } else { pageS += delta; }
+    draw();
+  }
+
+  E.inventory = { STATUSES: STATUSES, reload: load, page: page, find: function (kind, id) { return find(kind === 'asset' ? assets : supplies, id); } };
 
   E.views.inventory = {
     label: 'Equipment & supplies',

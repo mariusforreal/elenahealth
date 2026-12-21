@@ -92,6 +92,7 @@ func newRouter(pool *pgxpool.Pool) http.Handler {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"detail": "Internal error"})
 			return
 		}
+		audit(r, "supply.add", in.Name, map[string]any{"quantity": in.Quantity})
 		writeJSON(w, http.StatusCreated, map[string]string{"id": strconv.Itoa(id)})
 	}))
 

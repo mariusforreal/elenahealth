@@ -76,6 +76,7 @@ for k in POSTGRES_PASSWORD RABBITMQ_PASSWORD REDIS_PASSWORD AUTH_DB_PASSWORD FLO
   set_var "$k" "$(rand 32)"
 done
 set_var JWT_SECRET "$(rand 64)"
+set_var AUDIT_KEY "$(rand 40)"
 set_var DEMO_PASSWORD "Demo-$(rand 12)"
 set_var APP_DOMAIN "elenahealth.romiandsons.com"   # an APP_DOMAIN you already set is never overwritten
 chmod 600 .env

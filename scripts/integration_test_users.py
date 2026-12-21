@@ -28,7 +28,7 @@ def users(run_id, tok, password):
     expect("patient cannot list users", client.request("GET", "/api/auth/users", token=tok["patient"]), 403)
     listing = expect("admin lists users", client.request("GET", "/api/auth/users", token=tok["admin"]), 200)
     check("listing never exposes password hashes",
-          isinstance(listing.data, list) and not any("password" in str(u).lower() for u in listing.data), "hash leaked")
+          isinstance(listing.data, list) and not any("hash" in str(u).lower() or "$2" in str(u) for u in listing.data), "hash leaked")
     email = "it-%s@elenahealth.demo" % run_id
     new = {"email": email, "name": "IT User", "role": "nurse", "password": "temporary-pass-1"}
     expect("nurse cannot create users", client.request("POST", "/api/auth/users", new, tok["nurse"]), 403)

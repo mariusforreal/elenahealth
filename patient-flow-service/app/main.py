@@ -6,7 +6,7 @@ import psycopg
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
-from . import db
+from . import audit, db
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS beds (
@@ -80,6 +80,7 @@ async def create_bed(bed: BedIn, request: Request) -> dict:
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=409, detail="Bed already exists")
+    audit.record(request, "flow", "bed.create", row["label"], ward=row["ward"])
     await broadcast({"type": "bed.created", "bed": row})
     return row
 
@@ -94,6 +95,7 @@ async def assign_bed(bed_id: int, body: AssignIn, request: Request) -> dict:
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=409, detail="Bed missing or not free")
+    audit.record(request, "flow", "bed.assign", row["label"], patient=body.patient_id)
     await broadcast({"type": "bed.assigned", "bed": row})
     return row
 
@@ -108,6 +110,7 @@ async def release_bed(bed_id: int, request: Request) -> dict:
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Bed not found")
+    audit.record(request, "flow", "bed.release", row["label"])
     await broadcast({"type": "bed.released", "bed": row})
     return row
 
@@ -128,6 +131,7 @@ async def update_bed(bed_id: int, body: BedPatch, request: Request) -> dict:
         raise HTTPException(status_code=409, detail="A bed with that label already exists")
     if row is None:
         raise HTTPException(status_code=404, detail="Bed not found")
+    audit.record(request, "flow", "bed.update", row["label"], ward=row["ward"])
     await broadcast({"type": "bed.updated", "bed": row})
     return row
 
@@ -145,6 +149,7 @@ async def delete_bed(bed_id: int, request: Request) -> dict:
             if exists:
                 raise HTTPException(status_code=409, detail="Release the bed before deleting it")
             raise HTTPException(status_code=404, detail="Bed not found")
+    audit.record(request, "flow", "bed.delete", row["label"])
     await broadcast({"type": "bed.deleted", "bed": row})
     return row
 

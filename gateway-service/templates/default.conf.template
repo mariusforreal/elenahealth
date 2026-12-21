@@ -143,6 +143,12 @@ server {
         proxy_pass $up;
     }
 
+    # ---- Service-to-service endpoints are never exposed publicly
+    location /internal/ {
+        default_type application/json;
+        return 404 '{"detail":"Not found"}';
+    }
+
     # ---- Unknown /api paths never fall through to the SPA
     location /api/ {
         default_type application/json;

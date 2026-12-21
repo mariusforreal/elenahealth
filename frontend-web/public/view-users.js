@@ -3,18 +3,21 @@
   'use strict';
   var E = window.Elena;
   var ROLES = ['admin', 'doctor', 'nurse', 'patient'];
-  var users = [];
+  var PAGE = 15;
+  var users = [], page = 1;
 
   function find(id) { return users.filter(function (u) { return u.id === id; })[0]; }
 
   function table() {
-    return '<table><tr><th>Name</th><th>Email</th><th>Role</th><th>Linked patient</th><th>Status</th><th></th></tr>' + users.map(function (u) {
+    var pg = E.pageSlice(users, page, PAGE);
+    page = pg.page;
+    return '<table><tr><th>Name</th><th>Email</th><th>Role</th><th>Linked patient</th><th>Status</th><th></th></tr>' + pg.items.map(function (u) {
       var me = u.id === E.state.user.id;
       return '<tr class="' + (u.active ? '' : 'stopped') + '"><td><b>' + E.esc(u.name) + '</b>' + (me ? ' <span class="muted">(you)</span>' : '') + '</td><td>' + E.esc(u.email) +
         '</td><td>' + E.pill(u.role, u.role === 'admin' ? 'bad' : '') + '</td><td>' + E.esc(u.patientId || '') + '</td><td>' +
         (u.active ? E.pill('active', 'ok') : E.pill('deactivated', '')) + '</td><td class="rowtools"><button class="secondary small" data-uedit="' + E.esc(u.id) + '">Edit</button>' +
         (me ? '' : '<button class="secondary small" data-utoggle="' + E.esc(u.id) + '">' + (u.active ? 'Deactivate' : 'Reactivate') + '</button>') + '</td></tr>';
-    }).join('') + '</table>';
+    }).join('') + '</table>' + pg.html;
   }
 
   function load() {
@@ -59,6 +62,7 @@
       document.getElementById('ulist').addEventListener('click', function (e) {
         var b = e.target.closest('button');
         if (!b) { return; }
+        if (b.getAttribute('data-pg')) { page += Number(b.getAttribute('data-pg')); document.getElementById('ulist').innerHTML = table(); return; }
         if (b.getAttribute('data-uedit')) { userDialog(find(b.getAttribute('data-uedit'))); }
         if (b.getAttribute('data-utoggle')) { toggle(find(b.getAttribute('data-utoggle'))); }
       });

@@ -110,6 +110,18 @@
     return { close: close };
   };
 
+  // Client-side paging for in-memory lists. Returns the visible items plus ready-made pager markup
+  // (buttons carry data-pg="-1"/"1"; the caller handles the click and re-renders).
+  E.pageSlice = function (list, page, size) {
+    var pages = Math.max(1, Math.ceil(list.length / size));
+    page = Math.min(Math.max(1, page), pages);
+    var from = (page - 1) * size;
+    var html = list.length <= size ? '' : '<div class="pager"><span class="muted">' + (from + 1) + '-' + Math.min(from + size, list.length) + ' of ' + list.length +
+      '</span><button class="secondary small" data-pg="-1"' + (page === 1 ? ' disabled' : '') + '>Previous</button>' +
+      '<button class="secondary small" data-pg="1"' + (page === pages ? ' disabled' : '') + '>Next</button></div>';
+    return { items: list.slice(from, from + size), page: page, pages: pages, html: html };
+  };
+
   E.confirm = function (title, message, label, action) {
     return E.modal({ title: title, body: '<p>' + E.esc(message) + '</p>', submitLabel: label, danger: true, onSubmit: action });
   };
